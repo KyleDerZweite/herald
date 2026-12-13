@@ -1,4 +1,7 @@
+mod card;
 mod discord;
+mod onboarding;
+mod panel;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -15,7 +18,10 @@ fn open(path: &Path) -> Result<Connection> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS settings (
  app TEXT NOT NULL, guild TEXT NOT NULL, lookup INTEGER NOT NULL,
- PRIMARY KEY(app,guild))",
+ PRIMARY KEY(app,guild));
+ CREATE TABLE IF NOT EXISTS onboarding (
+ app TEXT NOT NULL, guild TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
+ PRIMARY KEY(app,guild,field))",
     )?;
     Ok(conn)
 }
@@ -53,6 +59,12 @@ fn token(dir: &Path, id: Id) -> Result<String> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [cmd, name, path] = args.as_slice()
+        && cmd == "card"
+    {
+        fs::write(path, card::render(name)?)?;
+        return Ok(());
+    }
     let db =
         PathBuf::from(env::var_os("HERALD_DB").unwrap_or_else(|| ".herald/state.sqlite".into()));
     let dir =
@@ -76,6 +88,21 @@ async fn main() -> Result<()> {
         );
         return Ok(());
     }
+    if let [cmd, app, guild, rest @ ..] = args.as_slice()
+        && cmd == "welcome"
+    {
+        let change = match rest {
+            [get] if get == "get" => None,
+            [field, value] => Some((field.as_str(), value.as_str())),
+            _ => bail!("expected get | channel ID|off | role ID|off | message TEXT"),
+        };
+        let cfg = onboarding::settings(&open(&db)?, app.parse()?, guild.parse()?, change)?;
+        println!(
+            "{}",
+            serde_json::json!({"application":app,"guild":guild,"channel":cfg.channel.map(|v|v.to_string()),"role":cfg.role.map(|v|v.to_string()),"message":cfg.message})
+        );
+        return Ok(());
+    }
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .ok();
@@ -86,7 +113,7 @@ async fn main() -> Result<()> {
                 .await
                 .map_err(|_| {
                     anyhow::anyhow!(
-                        "registration failed for {app}, check token and installation contexts"
+                        "registration failed for {app}, check token, installation contexts and unrelated global commands"
                     )
                 })
         }
@@ -120,7 +147,9 @@ async fn main() -> Result<()> {
             ensure!(!tasks.is_empty(), "no tenant token files found");
             supervise(tasks).await
         }
-        _ => bail!("usage: herald config APP GUILD get|on|off | register APP | serve"),
+        _ => bail!(
+            "usage: herald config APP GUILD get|on|off | welcome APP GUILD get|channel|role|message [VALUE] | card NAME PATH | register APP | serve"
+        ),
     }
 }
 

@@ -31,3 +31,34 @@ fn separate_processes_see_the_same_configuration() {
     assert!(!errors.contains("fixture"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn onboarding_cli_is_persistent_and_scoped() {
+    let dir = std::env::current_dir()
+        .unwrap()
+        .join("target")
+        .join(format!("onboard-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_herald"))
+            .current_dir(&dir)
+            .env("HERALD_DB", "state.sqlite")
+            .arg("welcome")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    run(&["1", "2", "channel", "123"]);
+    run(&["1", "2", "role", "45"]);
+    run(&["1", "2", "message", "**Hello!**"]);
+    let saved = run(&["1", "2", "get"]);
+    assert_eq!(saved["message"], "**Hello!**");
+    assert_eq!(saved["channel"], "123");
+    assert_eq!(saved["role"], "45");
+    assert!(run(&["1", "3", "get"])["channel"].is_null());
+    assert!(run(&["3", "2", "get"])["role"].is_null());
+    assert!(run(&["1", "2", "channel", "off"])["channel"].is_null());
+    fs::remove_dir_all(dir).unwrap();
+}

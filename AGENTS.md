@@ -9,7 +9,7 @@ configuration path for both Discord and trusted host operators.
   component action. Never log Discord payloads or credentials.
 - Use isolated worktree defaults and synthetic IDs. Registration replaces the
   global command set. Never register against a live app during tests.
-- Run `make setup`, then `make dev` for the offline example. Run
-  `make check-changed` locally and `make check-all` before handoff.
+- Run `just setup`, then `just dev` for the offline example. Run
+  `just check-changed` locally and `just check-all` before handoff.
 - Cover both entry points and isolation in tests. Update the
   [runbook](docs/operations/00_development.md) when behavior changes.

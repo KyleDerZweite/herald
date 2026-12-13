@@ -10,48 +10,78 @@ use twilight_model::{
         command::Command,
         interaction::{Interaction, InteractionData},
     },
-    channel::message::{
-        Component, MessageFlags,
-        component::{ActionRow, Button, ButtonStyle},
-    },
+    channel::message::MessageFlags,
     guild::Permissions,
     http::interaction::{InteractionResponse, InteractionResponseData, InteractionResponseType},
 };
 
-fn commands() -> Result<Vec<Command>> {
+fn commands(user_install: bool) -> Result<Vec<Command>> {
+    let (contexts, installations) = if user_install {
+        (vec![0, 1, 2], vec![0, 1])
+    } else {
+        (vec![0, 1], vec![0])
+    };
     Ok(serde_json::from_value(json!([
     {"name":"config","description":"Manage Herald for this server","version":"1","type":1,"contexts":[0],"integration_types":[0],"default_member_permissions":Permissions::MANAGE_GUILD.bits().to_string()},
     {"name":"Show user ID","description":"","version":"1","type":2,"contexts":[0],"integration_types":[0]},
-    {"name":"about","description":"Identify this Herald instance","version":"1","type":1,"contexts":[0,1,2],"integration_types":[0,1]}
+    {"name":"about","description":"Identify this Herald instance","version":"1","type":1,"contexts":contexts,"integration_types":installations}
     ]))?)
 }
 
-async fn client(app: Id, token: String) -> Result<Client> {
+async fn client(app: Id, token: String) -> Result<(Client, bool)> {
     let http = Client::new(token);
-    ensure!(
-        http.current_user_application()
-            .await?
-            .model()
-            .await?
-            .id
-            .get()
-            == app.get(),
-        "wrong application"
-    );
-    Ok(http)
+    let info = http.current_user_application().await?.model().await?;
+    ensure!(info.id.get() == app.get(), "wrong application");
+    let user_install = info
+        .integration_types_config
+        .is_some_and(|cfg| cfg.user.is_some());
+    Ok((http, user_install))
 }
 
 pub async fn register(app: Id, token: String) -> Result<()> {
-    let http = client(app, token).await?;
-    http.interaction(app.into())
-        .set_global_commands(&commands()?)
-        .await?;
+    let (http, user_install) = client(app, token).await?;
+    let commands = commands(user_install)?;
+    let api = http.interaction(app.into());
+    let existing = api.global_commands().await?.model().await?;
+    ensure!(
+        existing.iter().all(|current| commands
+            .iter()
+            .any(|c| c.name == current.name && c.kind == current.kind)),
+        "unrelated commands exist"
+    );
+    api.set_global_commands(&commands).await?;
     Ok(())
 }
 
 pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
-    let http = Arc::new(client(app, token.clone()).await?);
-    let mut shard = Shard::new(ShardId::ONE, token, Intents::GUILDS);
+    let http = Arc::new(client(app, token.clone()).await?.0);
+    let mut shard = Shard::new(
+        ShardId::ONE,
+        token,
+        Intents::GUILDS | Intents::GUILD_MEMBERS,
+    );
+    let (joins, mut pending) = mpsc::channel(128);
+    let worker_http = http.clone();
+    let worker_db = db.clone();
+    tokio::spawn(async move {
+        let permits = Arc::new(Semaphore::new(4));
+        while let Some(member) = pending.recv().await {
+            let Ok(permit) = permits.clone().acquire_owned().await else {
+                break;
+            };
+            let http = worker_http.clone();
+            let db = worker_db.clone();
+            tokio::spawn(async move {
+                let _permit = permit;
+                if crate::onboarding::join(http, app, db, member)
+                    .await
+                    .is_err()
+                {
+                    eprintln!("tenant={app} onboarding settings unavailable");
+                }
+            });
+        }
+    });
     let slots = Arc::new(Semaphore::new(32));
     // Observers get only event categories. Never forward interaction tokens.
     let (audit, mut events) = mpsc::channel::<&'static str>(128);
@@ -61,10 +91,18 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
         }
     });
     while let Some(event) = shard
-        .next_event(EventTypeFlags::INTERACTION_CREATE | EventTypeFlags::READY)
+        .next_event(
+            EventTypeFlags::INTERACTION_CREATE | EventTypeFlags::READY | EventTypeFlags::MEMBER_ADD,
+        )
         .await
     {
         let i = match event {
+            Ok(Event::MemberAdd(member)) => {
+                if !member.user.bot && joins.try_send(*member).is_err() {
+                    eprintln!("tenant={app} join queue full or unavailable");
+                }
+                continue;
+            }
             Ok(Event::Ready(_)) => {
                 eprintln!("tenant={app} ready");
                 continue;
@@ -96,7 +134,7 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
             let response = tokio::task::spawn_blocking(move || respond(app, &db, &i)).await;
             let reply = match response {
                 Ok(Ok(reply)) => reply,
-                _ => reply("Could not load or save settings.", None, false),
+                _ => reply("Could not load or save settings."),
             };
             if http
                 .interaction(app.into())
@@ -114,83 +152,35 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
 fn respond(app: Id, path: &std::path::Path, i: &Interaction) -> Result<InteractionResponse> {
     let data = i.data.as_ref();
     if matches!(data,Some(InteractionData::ApplicationCommand(c)) if c.name=="about") {
-        return Ok(reply(&format!("Herald · application {app}"), None, false));
+        return Ok(reply(&format!("Herald · application {app}")));
     }
     let Some(guild) = i.guild_id else {
-        return Ok(reply("Use this in a server.", None, false));
+        return Ok(reply("Use this in a server."));
     };
     let guild = Id::new(guild.get()).unwrap();
-    let set = match data {
-        Some(InteractionData::ApplicationCommand(c)) if c.name == "Show user ID" => {
-            let text = if config(&open(path)?, app, guild, None)? {
-                format!(
-                    "User ID: {}",
-                    c.target_id
-                        .ok_or_else(|| anyhow::anyhow!("missing target"))?
-                )
-            } else {
-                "User lookup is disabled on this server.".into()
-            };
-            return Ok(reply(&text, None, false));
-        }
-        Some(InteractionData::ApplicationCommand(c)) if c.name == "config" => None,
-        Some(InteractionData::MessageComponent(c)) if c.custom_id == "lookup:on" => Some(true),
-        Some(InteractionData::MessageComponent(c)) if c.custom_id == "lookup:off" => Some(false),
-        _ => return Ok(reply("Unknown action.", None, false)),
-    };
-    let permissions = i
-        .member
-        .as_ref()
-        .and_then(|m| m.permissions)
-        .unwrap_or_else(Permissions::empty);
-    if !permissions.intersects(Permissions::MANAGE_GUILD | Permissions::ADMINISTRATOR) {
-        return Ok(reply("Manage Server is required.", None, false));
-    }
-    let enabled = config(&open(path)?, app, guild, set)?;
-    Ok(reply(
-        if enabled {
-            "User lookup is on."
+    if let Some(InteractionData::ApplicationCommand(c)) = data
+        && c.name == "Show user ID"
+    {
+        let text = if config(&open(path)?, app, guild, None)? {
+            format!(
+                "User ID: {}",
+                c.target_id
+                    .ok_or_else(|| anyhow::anyhow!("missing target"))?
+            )
         } else {
-            "User lookup is off."
-        },
-        Some(enabled),
-        set.is_some(),
-    ))
+            "User lookup is disabled on this server.".into()
+        };
+        return Ok(reply(&text));
+    }
+    crate::panel::handle(&open(path)?, app, guild, i)
 }
 
-fn reply(text: &str, panel: Option<bool>, update: bool) -> InteractionResponse {
-    let components = panel.map(|enabled| {
-        vec![Component::ActionRow(ActionRow {
-            id: None,
-            components: vec![Component::Button(Button {
-                id: None,
-                custom_id: Some(if enabled { "lookup:off" } else { "lookup:on" }.into()),
-                label: Some(
-                    if enabled {
-                        "Disable user lookup"
-                    } else {
-                        "Enable user lookup"
-                    }
-                    .into(),
-                ),
-                disabled: false,
-                emoji: None,
-                sku_id: None,
-                url: None,
-                style: ButtonStyle::Primary,
-            })],
-        })]
-    });
+fn reply(text: &str) -> InteractionResponse {
     InteractionResponse {
-        kind: if update {
-            InteractionResponseType::UpdateMessage
-        } else {
-            InteractionResponseType::ChannelMessageWithSource
-        },
+        kind: InteractionResponseType::ChannelMessageWithSource,
         data: Some(InteractionResponseData {
             content: Some(text.into()),
-            components,
-            flags: (!update).then_some(MessageFlags::EPHEMERAL),
+            flags: Some(MessageFlags::EPHEMERAL),
             ..Default::default()
         }),
     }
@@ -198,7 +188,10 @@ fn reply(text: &str, panel: Option<bool>, update: bool) -> InteractionResponse {
 
 #[test]
 fn registration_scopes() {
-    let commands = commands().unwrap();
+    let guild = serde_json::to_value(commands(false).unwrap()).unwrap();
+    assert_eq!(guild[2]["integration_types"], json!([0]));
+    assert_eq!(guild[2]["contexts"], json!([0, 1]));
+    let commands = commands(true).unwrap();
     let payload = serde_json::to_value(commands).unwrap();
     assert_eq!(payload[0]["default_member_permissions"], "32");
     assert_eq!(payload[0]["integration_types"], json!([0]));

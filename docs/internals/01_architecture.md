@@ -24,3 +24,16 @@ secret mounts. Use the [auto-update timer](https://docs.podman.io/en/latest/mark
 with registry updates after adding service readiness and a rollback test.
 Keep the previous digest and a compatible database backup. This pipeline is
 not installed. Outbound Gateway connections and SSH suffice without a public API.
+
+## Onboarding
+
+Join events use a bounded queue per application, separate from interaction
+capacity. A burst beyond the queue limit is logged and skipped. Pending joins
+are in memory and do not survive restart. Welcome delivery and role assignment
+run concurrently so a missing channel cannot suppress role assignment.
+Both actions are opt-in. The role is checked again on every join.
+
+The card renderer caches a decoded background and draws the Discord username
+locally. It uses a short fallback when the font cannot represent a name.
+The adjacent Discord mention keeps the full identity accessible. The image
+does not require public hosting or calls to an image generation service.

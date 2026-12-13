@@ -2,12 +2,12 @@
   "scripts": {
     "setup": {
       "name": "Setup Worktree",
-      "command": "make setup",
+      "command": "just setup",
       "runOnWorktreeCreate": true
     },
     "dev": {
       "name": "Dev",
-      "command": "make dev",
+      "command": "just dev",
       "stopOnSettle": true
     }
   }

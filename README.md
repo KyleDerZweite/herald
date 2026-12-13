@@ -1,27 +1,35 @@
-<p align="center"><a href="https://kylehub.dev"><img src=".github/readme/icon.png" width="80" height="80" alt="Herald"></a></p>
+<p align="center"><img src=".github/readme/icon.png" width="80" height="80" alt="Herald"></p>
 <h1 align="center">Herald</h1>
 <p align="center">Run several Discord community bots on one host and manage each server from Discord or the CLI.</p>
-<p align="center"><a href="docs/operations/00_development.md"><strong>Get started</strong></a> · <a href="docs/README.md">Docs</a> · <a href="https://kylehub.dev">Kyle Studios</a> · <a href="https://discord.gg/hAU3UdtyWr">Discord</a></p>
+<p align="center"><a href="docs/operations/00_development.md"><strong>Get started</strong></a> · <a href="docs/README.md">Docs</a> · <a href="https://discord.gg/hAU3UdtyWr">Discord</a></p>
+
+![Welcome, Kyle. A personalized card rendered by Herald.](.github/readme/welcome.png)
 
 ## What you get
 
+- Administrators choose a welcome channel and starter role with native Discord
+  selectors. Edit the greeting in a modal and preview it privately before enabling delivery.
+- New members receive a personalized card and a Markdown greeting. Both
+  onboarding features start disabled and can run independently.
 - Server managers open a private `/config` panel to enable **Show user ID**.
 - Members can then right-click a user and choose **Apps → Show user ID**.
   The result is private. The menu remains visible when disabled.
 - A personal or server install supports `/about` to identify the application.
-- Operators can read and change the same setting over SSH. Changes apply
+- Operators can read and change the same settings over SSH. Changes apply
   on the next interaction. Reopen an existing panel to refresh its display.
 
 ## Quickstart
 
-With Rustup, Make, CMake and a C compiler, try an offline example.
+With Rustup, just, CMake and a C compiler, try an offline example.
 
 ```sh
-make setup
-make dev
+just setup
+just dev
+just preview Kyle
 ```
 
-The example reads a disabled setting for synthetic IDs. Try a change.
+The example reads a setting for synthetic IDs and writes a card to
+`.herald/welcome.png`. Try a change.
 
 ```console
 $ target/debug/herald config 1 2 on
@@ -33,9 +41,10 @@ This first slice supports one shard per application and reads token files at sta
 
 ## Contributing
 
-Run `make check-all` and follow the [contribution guide](CONTRIBUTING.md).
+Run `just check-all` and follow the [contribution guide](CONTRIBUTING.md).
 Report vulnerabilities [privately](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled Liberation Sans font is distributed under the
+[SIL Open Font License](assets/OFL.txt).
