@@ -7,6 +7,8 @@ After=network-online.target
 Image=ghcr.io/kylederzweite/herald:release
 ContainerName=herald
 AutoUpdate=registry
+Label=io.containers.autoupdate.authfile=%h/.config/containers/herald-auth.json
+Pull=never
 UserNS=keep-id:uid=10001,gid=10001
 User=10001:10001
 ReadOnly=true
@@ -23,6 +25,7 @@ HealthOnFailure=kill
 Notify=healthy
 
 [Service]
+ExecStartPre=/usr/bin/python3 %h/services/herald/backup.py
 Restart=always
 RestartSec=10
 TimeoutStartSec=180

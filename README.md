@@ -20,7 +20,7 @@
 
 ## Quickstart
 
-With Rustup, just, CMake and a C compiler, try an offline example.
+With Rustup, just, Python 3, CMake and a C compiler, try an offline example.
 
 ```sh
 just setup
@@ -48,3 +48,8 @@ Report vulnerabilities [privately](SECURITY.md).
 
 [MIT](LICENSE). The bundled Liberation Sans font is distributed under the
 [SIL Open Font License](assets/OFL.txt).
+
+## Production
+
+See [release and recovery](docs/operations/01_release.md) for rootless Quadlet
+installation, automatic updates, backups and SSH administration.

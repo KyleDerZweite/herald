@@ -16,14 +16,14 @@ SQLite is authoritative on a single host. Both entry points use the same
 application and guild key. Explicit on/off actions make retries safe.
 The CLI trusts filesystem access. Reserve SSH access for operators.
 
-## Deployment direction
+## Deployment
 
-Publish tested OCI images with a version tag and a moving stable tag.
-Run one rootless Podman Quadlet with a persistent state volume and read-only
-secret mounts. Use the [auto-update timer](https://docs.podman.io/en/latest/markdown/podman-auto-update.1.html)
-with registry updates after adding service readiness and a rollback test.
-Keep the previous digest and a compatible database backup. This pipeline is
-not installed. Outbound Gateway connections and SSH suffice without a public API.
+A version tag promotes one tested image to the release channel. Rootless
+Podman pulls it from GHCR and systemd waits for SQLite and Discord readiness.
+Gateway acknowledgements refresh local markers. Old markers expire if the
+event loop stalls. Keep the token mount read-only and the data directory
+writable. Only outbound Discord access and SSH are required.
+See [release and recovery](../operations/01_release.md).
 
 ## Onboarding
 

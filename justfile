@@ -11,6 +11,7 @@ check-all: check-changed build
 
 test:
     cargo test --locked --all-targets
+    python3 -m unittest discover -s tests
 
 lint:
     cargo fmt --check
@@ -47,3 +48,7 @@ local: build
 
 register-local: build
     bash scripts/local.sh register
+
+[positional-arguments]
+remote +args:
+    @python3 scripts/remote.py "$@"
