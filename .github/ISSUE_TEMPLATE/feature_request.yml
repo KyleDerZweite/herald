@@ -1,0 +1,20 @@
+name: Feature request
+description: Propose a change to an existing project
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who is affected and what are they trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: What would a successful outcome look like?
+      description: Give one concrete example.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives considered
