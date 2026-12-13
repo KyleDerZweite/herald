@@ -92,3 +92,20 @@ Discord. Run `just register-local` only for a dedicated application to sync its 
 with Ctrl+C. Keep the token out of command arguments and shell history.
 The local helper reads one literal assignment and removes its temporary
 token file on normal exit. Production uses mounted files.
+
+## Temporary voice rooms
+
+Create a public voice lobby under a public category with no custom Connect
+overrides. Give Herald View Channel, Connect, Move Members, Manage Channels
+and Manage Roles for that category. Set the lobby using
+`just remote voice APP_ID GUILD_ID CHANNEL_ID`. Substitute `get` to inspect
+or `off` to disable new rooms. Register commands when upgrading from 0.1.
+
+Joining the lobby moves a member into their own room. While connected,
+the creator can run `/room name:Study limit:4 lock:True`. All fields are optional.
+Use zero to clear the limit. Lock denies Connect to everyone except those
+with overriding permissions. Existing participants stay connected. The
+owner can return through the lobby. An empty room expires after about
+30–40 seconds. Each server can have 20 temporary rooms per application.
+Herald stores ownership in SQLite and rebuilds occupancy from the Gateway
+on startup. Keep the database when upgrading.

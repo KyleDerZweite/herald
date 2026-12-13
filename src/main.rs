@@ -3,6 +3,7 @@ mod discord;
 mod health;
 mod onboarding;
 mod panel;
+mod voice;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -22,7 +23,9 @@ fn open(path: &Path) -> Result<Connection> {
  PRIMARY KEY(app,guild));
  CREATE TABLE IF NOT EXISTS onboarding (
  app TEXT NOT NULL, guild TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
- PRIMARY KEY(app,guild,field))",
+ PRIMARY KEY(app,guild,field));
+ CREATE TABLE IF NOT EXISTS voice_hubs (app TEXT,guild TEXT,channel TEXT,PRIMARY KEY(app,guild));
+ CREATE TABLE IF NOT EXISTS voice_rooms (app TEXT,guild TEXT,channel TEXT,owner TEXT,PRIMARY KEY(app,guild,channel),UNIQUE(app,guild,owner))",
     )?;
     Ok(conn)
 }
@@ -75,6 +78,21 @@ async fn main() -> Result<()> {
     }
     if let Some(parent) = db.parent() {
         fs::create_dir_all(parent)?;
+    }
+    if let [cmd, app, guild, value] = args.as_slice()
+        && cmd == "voice"
+    {
+        let channel = voice::hub(
+            &open(&db)?,
+            app.parse()?,
+            guild.parse::<Id>()?.into(),
+            value,
+        )?;
+        println!(
+            "{}",
+            serde_json::json!({"channel":channel.map(|v|v.to_string())})
+        );
+        return Ok(());
     }
     if let [cmd, app, guild, action] = args.as_slice()
         && cmd == "config"
@@ -152,7 +170,7 @@ async fn main() -> Result<()> {
             supervise(tasks).await
         }
         _ => bail!(
-            "usage: herald config APP GUILD get|on|off | welcome APP GUILD get|channel|role|message [VALUE] | card NAME PATH | register APP | health | serve"
+            "usage: herald config APP GUILD get|on|off | welcome APP GUILD get|channel|role|message [VALUE] | voice APP GUILD get|off|CHANNEL | card NAME PATH | register APP | health | serve"
         ),
     }
 }

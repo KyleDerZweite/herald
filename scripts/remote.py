@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def main(args: list[str]) -> None:
-    if not args or args[0] not in ("health", "config", "welcome"):
+    if not args or args[0] not in ("health", "config", "welcome", "voice"):
         raise SystemExit("usage: just remote health | config ... | welcome ...")
     target = os.environ.get("HERALD_SSH")
     if not target:

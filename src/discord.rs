@@ -1,3 +1,4 @@
+use crate::voice::{self, Update};
 use crate::{Id, config, open};
 use anyhow::{Result, bail, ensure};
 use serde_json::json;
@@ -5,6 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 use tokio::sync::{Semaphore, mpsc};
 use twilight_gateway::{Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt};
 use twilight_http::Client;
+use twilight_model::gateway::payload::incoming::GuildCreate;
 use twilight_model::{
     application::{
         command::Command,
@@ -22,10 +24,14 @@ fn commands(user_install: bool) -> Result<Vec<Command>> {
         (vec![0, 1], vec![0])
     };
     Ok(serde_json::from_value(json!([
-    {"name":"config","description":"Manage Herald for this server","version":"1","type":1,"contexts":[0],"integration_types":[0],"default_member_permissions":Permissions::MANAGE_GUILD.bits().to_string()},
-    {"name":"Show user ID","description":"","version":"1","type":2,"contexts":[0],"integration_types":[0]},
-    {"name":"about","description":"Identify this Herald instance","version":"1","type":1,"contexts":contexts,"integration_types":installations}
-    ]))?)
+       {"name":"config","description":"Manage Herald for this server","version":"1","type":1,"contexts":[0],"integration_types":[0],"default_member_permissions":Permissions::MANAGE_GUILD.bits().to_string()},
+       {"name":"Show user ID","description":"","version":"1","type":2,"contexts":[0],"integration_types":[0]},
+       {"name":"about","description":"Identify this Herald instance","version":"1","type":1,"contexts":contexts,"integration_types":installations},
+    {"name":"room","description":"Manage your temporary voice room","version":"1","type":1,"contexts":[0],"integration_types":[0],"options":[
+    {"type":3,"name":"name","description":"New room name","min_length":1,"max_length":60},
+    {"type":4,"name":"limit","description":"Maximum members (0 for unlimited)","min_value":0,"max_value":99},
+    {"type":5,"name":"lock","description":"Block new connections for @everyone"}]}
+       ]))?)
 }
 
 async fn client(app: Id, token: String) -> Result<(Client, bool)> {
@@ -59,8 +65,9 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
     let mut shard = Shard::new(
         ShardId::ONE,
         token,
-        Intents::GUILDS | Intents::GUILD_MEMBERS,
+        Intents::GUILDS | Intents::GUILD_MEMBERS | Intents::GUILD_VOICE_STATES,
     );
+    let voice = voice::worker(http.clone(), app, db.clone());
     let (joins, mut pending) = mpsc::channel(128);
     let worker_http = http.clone();
     let worker_db = db.clone();
@@ -97,11 +104,43 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
                 | EventTypeFlags::READY
                 | EventTypeFlags::MEMBER_ADD
                 | EventTypeFlags::GATEWAY_HEARTBEAT_ACK
-                | EventTypeFlags::RESUMED,
+                | EventTypeFlags::RESUMED
+                | EventTypeFlags::GUILD_CREATE
+                | EventTypeFlags::GUILD_DELETE
+                | EventTypeFlags::VOICE_STATE_UPDATE,
         )
         .await
     {
         let i = match event {
+            Ok(Event::GuildCreate(guild)) => {
+                if let GuildCreate::Available(g) = *guild {
+                    voice
+                        .send(Update::Snapshot(
+                            g.id,
+                            g.voice_states
+                                .iter()
+                                .filter_map(|s| Some((s.user_id, s.channel_id?)))
+                                .collect(),
+                            g.channels.iter().map(|c| c.id).collect(),
+                        ))
+                        .await?;
+                }
+                continue;
+            }
+            Ok(Event::GuildDelete(g)) => {
+                voice.send(Update::Forget(g.id)).await?;
+                continue;
+            }
+            Ok(Event::VoiceStateUpdate(v)) => {
+                let v = v.0;
+                if let Some(g) = v.guild_id {
+                    let name = v.member.filter(|m| !m.user.bot).map(|m| m.user.name);
+                    voice
+                        .send(Update::State(g, v.user_id, v.channel_id, name))
+                        .await?;
+                }
+                continue;
+            }
             Ok(Event::MemberAdd(member)) => {
                 if !member.user.bot && joins.try_send(*member).is_err() {
                     eprintln!("tenant={app} join queue full or unavailable");
@@ -113,10 +152,18 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
                 continue;
             }
             Ok(Event::GatewayClose(_)) => {
+                voice.send(Update::Online(false)).await?;
                 gateway.disconnect()?;
                 continue;
             }
-            Ok(Event::Ready(_) | Event::Resumed) => {
+            Ok(Event::Ready(_)) => {
+                voice.send(Update::Reset).await?;
+                gateway.connected()?;
+                eprintln!("tenant={app} ready");
+                continue;
+            }
+            Ok(Event::Resumed) => {
+                voice.send(Update::Online(true)).await?;
                 gateway.connected()?;
                 eprintln!("tenant={app} ready");
                 continue;
@@ -145,6 +192,18 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
             let _permit = permit;
             let id = i.id;
             let token = i.token.clone();
+            if matches!(&i.data,Some(InteractionData::ApplicationCommand(c)) if c.name=="room") {
+                let text=voice::manage(&http,app,&db,&i).await.unwrap_or_else(|_|"Could not update the room. Make sure you are connected and try again shortly.".into());
+                if http
+                    .interaction(app.into())
+                    .create_response(id, &token, &reply(&text))
+                    .await
+                    .is_err()
+                {
+                    eprintln!("tenant={app} room response failed");
+                }
+                return;
+            }
             let response = tokio::task::spawn_blocking(move || respond(app, &db, &i)).await;
             let reply = match response {
                 Ok(Ok(reply)) => reply,
@@ -210,6 +269,8 @@ fn registration_scopes() {
     assert_eq!(payload[0]["default_member_permissions"], "32");
     assert_eq!(payload[0]["integration_types"], json!([0]));
     assert_eq!(payload[2]["integration_types"], json!([0, 1]));
+    assert_eq!(payload[3]["name"], "room");
+    assert_eq!(payload[3]["options"][1]["max_value"], 99);
 }
 
 #[test]

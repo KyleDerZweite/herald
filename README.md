@@ -7,6 +7,8 @@
 
 ## What you get
 
+- Join a voice lobby to create a temporary room. Use `/room` to rename, limit or lock it.
+
 - Administrators choose a welcome channel and starter role with native Discord
   selectors. Edit the greeting in a modal and preview it privately before enabling delivery.
 - New members receive a personalized card and a Markdown greeting. Both
