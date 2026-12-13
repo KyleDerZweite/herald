@@ -1,34 +1,41 @@
-<p align="center"><img src=".github/readme/icon.png" width="80" height="80" alt="Plot seedling above two stacked layers" /></p>
+<p align="center"><a href="https://kylehub.dev"><img src=".github/readme/icon.png" width="80" height="80" alt="Herald"></a></p>
+<h1 align="center">Herald</h1>
+<p align="center">Run several Discord community bots on one host and manage each server from Discord or the CLI.</p>
+<p align="center"><a href="docs/operations/00_development.md"><strong>Get started</strong></a> · <a href="docs/README.md">Docs</a> · <a href="https://kylehub.dev">Kyle Studios</a> · <a href="https://discord.gg/hAU3UdtyWr">Discord</a></p>
 
-<h1 align="center">Plot</h1>
+## What you get
 
-<p align="center">A GitHub template for turning a project brief into a tested first change.</p>
+- Server managers open a private `/config` panel to enable **Show user ID**.
+- Members can then right-click a user and choose **Apps → Show user ID**.
+  The result is private. The menu remains visible when disabled.
+- A personal or server install supports `/about` to identify the application.
+- Operators can read and change the same setting over SSH. Changes apply
+  on the next interaction. Reopen an existing panel to refresh its display.
 
-<p align="center">
-  <a href="https://github.com/KyleDerZweite/plot/generate"><strong>Use this template</strong></a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="AGENTS.md">Agent handoff</a> ·
-  <a href="SECURITY.md">Security</a>
-</p>
+## Quickstart
 
-<p align="center"><img src=".github/readme/hero.webp" width="100%" alt="Define the outcome, use the template to create a repository and open a Project brief issue, then review the first PR against a test." /></p>
+With Rustup, Make, CMake and a C compiler, try an offline example.
 
-## Quick start
+```sh
+make setup
+make dev
+```
 
-1. Write down who will use the project and one result they can verify.
-2. Select **Use this template** and create a repository. Open a Project brief issue there.
-3. Give your agent the issue and the [handoff](AGENTS.md). Review the first PR against the outcome.
+The example reads a disabled setting for synthetic IDs. Try a change.
 
-The template includes community policies, issue forms and a pull request template.
-Choose the language and build tools when you know what the first test requires.
+```console
+$ target/debug/herald config 1 2 on
+{"application":"1","guild":"2","lookup":true}
+```
 
-## Community
+See [Discord setup](docs/operations/00_development.md) before registering commands.
+This first slice supports one shard per application and reads token files at startup.
 
-[Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) ·
-[Support](.github/SUPPORT.md) · [Accessibility](ACCESSIBILITY.md) ·
-[Security](SECURITY.md)
+## Contributing
+
+Run `make check-all` and follow the [contribution guide](CONTRIBUTING.md).
+Report vulnerabilities [privately](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE) is the default. Review the license, copyright notice and
-private reporting channels before publishing a project based on Plot.
+[MIT](LICENSE)

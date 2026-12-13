@@ -10,9 +10,7 @@ against reporters are unacceptable.
 
 ## Reporting and enforcement
 
-Contact an uninvolved maintainer privately using their published contact
-details. If none are available, use the hosting platform’s abuse reporting
-option. Include the location, time and relevant context. Avoid public reports.
+Contact legal@kylehub.dev privately. Include the location, time and relevant context.
 
 Maintainers should limit disclosure to those handling the report and step
 aside when involved in an incident. Depending on severity and repetition,
