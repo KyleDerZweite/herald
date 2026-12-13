@@ -359,3 +359,6 @@ fn scoped_hubs_and_ownership_survive_reopen() -> Result<()> {
     std::fs::remove_file(path)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
