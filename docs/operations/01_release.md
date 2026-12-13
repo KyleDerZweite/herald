@@ -8,28 +8,25 @@ on main. Push a stable tag matching the package version, for example
 the tag and ancestry, reruns the checks, builds the Containerfile and exercises
 the image offline. It publishes the version and commit tags to GHCR before
 creating the GitHub release and promoting the image to `release`.
-Keep the package private. The workflow never needs a host SSH key.
+The public image supports anonymous pulls. The workflow never needs a host SSH key.
 
 ## Install on a Linux host
 
 Use a dedicated rootless Podman account with user systemd, lingering and
 Python 3. Check the image namespace in [the Quadlet](../../deploy/herald.container)
-when self-hosting. Configure a persistent registry login for private pulls.
-Keep the credential in the host's protected auth file. Do not copy it into Git.
+when self-hosting. No GitHub token is required.
 
 ```sh
 umask 077
 mkdir -p ~/services/herald/{data,tokens,backups} ~/.config/{containers/systemd,systemd/user}
-podman login --authfile ~/.config/containers/herald-auth.json ghcr.io
-podman pull --authfile ~/.config/containers/herald-auth.json ghcr.io/kylederzweite/herald:release
+podman pull ghcr.io/kylederzweite/herald:release
 install -m 600 deploy/backup.py ~/services/herald/backup.py
 install -m 600 deploy/herald.container ~/.config/containers/systemd/herald.container
 ```
 
 Provision one 0600 token file per app as described in [Discord setup](00_development.md).
 Stop any other instance using the same token. Keep the data and token
-directories private. Set the user manager's Podman registry credentials so
-pulls still work after reboot. Verify both a normal pull and the timer's dry run.
+directories private. Verify both a normal pull and the timer’s dry run.
 
 ```sh
 systemctl --user daemon-reload
