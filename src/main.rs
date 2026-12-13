@@ -1,5 +1,6 @@
 mod card;
 mod discord;
+mod health;
 mod onboarding;
 mod panel;
 use anyhow::{Result, bail, ensure};
@@ -69,6 +70,9 @@ async fn main() -> Result<()> {
         PathBuf::from(env::var_os("HERALD_DB").unwrap_or_else(|| ".herald/state.sqlite".into()));
     let dir =
         PathBuf::from(env::var_os("HERALD_TOKENS").unwrap_or_else(|| ".herald/tokens".into()));
+    if args == ["health"] {
+        return health::check(&db, &dir);
+    }
     if let Some(parent) = db.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -148,7 +152,7 @@ async fn main() -> Result<()> {
             supervise(tasks).await
         }
         _ => bail!(
-            "usage: herald config APP GUILD get|on|off | welcome APP GUILD get|channel|role|message [VALUE] | card NAME PATH | register APP | serve"
+            "usage: herald config APP GUILD get|on|off | welcome APP GUILD get|channel|role|message [VALUE] | card NAME PATH | register APP | health | serve"
         ),
     }
 }

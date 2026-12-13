@@ -28,3 +28,4 @@ __pycache__/
 .herald/
 *.sqlite-*
 *.token
+*.sqlite.*.ready

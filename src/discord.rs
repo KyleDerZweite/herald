@@ -54,6 +54,7 @@ pub async fn register(app: Id, token: String) -> Result<()> {
 }
 
 pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
+    let mut gateway = crate::health::Gateway::new(&db, app)?;
     let http = Arc::new(client(app, token.clone()).await?.0);
     let mut shard = Shard::new(
         ShardId::ONE,
@@ -92,7 +93,11 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
     });
     while let Some(event) = shard
         .next_event(
-            EventTypeFlags::INTERACTION_CREATE | EventTypeFlags::READY | EventTypeFlags::MEMBER_ADD,
+            EventTypeFlags::INTERACTION_CREATE
+                | EventTypeFlags::READY
+                | EventTypeFlags::MEMBER_ADD
+                | EventTypeFlags::GATEWAY_HEARTBEAT_ACK
+                | EventTypeFlags::RESUMED,
         )
         .await
     {
@@ -103,7 +108,16 @@ pub async fn serve(app: Id, token: String, db: PathBuf) -> Result<()> {
                 }
                 continue;
             }
-            Ok(Event::Ready(_)) => {
+            Ok(Event::GatewayHeartbeatAck) => {
+                gateway.heartbeat()?;
+                continue;
+            }
+            Ok(Event::GatewayClose(_)) => {
+                gateway.disconnect()?;
+                continue;
+            }
+            Ok(Event::Ready(_) | Event::Resumed) => {
+                gateway.connected()?;
                 eprintln!("tenant={app} ready");
                 continue;
             }

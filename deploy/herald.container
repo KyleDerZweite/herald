@@ -1,0 +1,31 @@
+[Unit]
+Description=Herald Discord gateway
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/kylederzweite/herald:release
+ContainerName=herald
+AutoUpdate=registry
+UserNS=keep-id:uid=10001,gid=10001
+User=10001:10001
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+Volume=%h/services/herald/data:/data:Z
+Volume=%h/services/herald/tokens:/run/herald:ro,Z
+HealthCmd=/usr/local/bin/herald health
+HealthInterval=15s
+HealthTimeout=5s
+HealthRetries=4
+HealthStartPeriod=30s
+HealthOnFailure=kill
+Notify=healthy
+
+[Service]
+Restart=always
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target
