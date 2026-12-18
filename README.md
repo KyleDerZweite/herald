@@ -5,6 +5,12 @@
 
 ![Welcome, Kyle. A personalized card rendered by Herald.](.github/readme/welcome.png)
 
+**Herald** is an open-source (MIT) self-hosted Rust Discord community bot
+(`twilight-gateway`, `twilight-http`, bundled SQLite) for communities and
+operators running multiple bot applications on one host via rootless Podman
+Quadlet. It manages temporary voice rooms, onboarding welcome cards, starter
+roles, and per-server settings from Discord or the host CLI.
+
 ## What you get
 
 - Join a voice lobby to create a temporary room. Use `/room` to rename, limit or lock it.
