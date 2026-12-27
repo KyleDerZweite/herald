@@ -1,4 +1,4 @@
-FROM docker.io/library/rust:1.100.0-slim-bookworm AS build
+FROM docker.io/library/rust:1.100.1-slim-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends cmake build-essential && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
