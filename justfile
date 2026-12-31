@@ -13,9 +13,14 @@ test:
     cargo test --locked --all-targets
     python3 -m unittest discover -s tests
 
-lint:
+lint: check-scripts
     cargo fmt --check
     cargo clippy --locked --all-targets -- -D warnings
+
+check-scripts:
+    python3 -m py_compile deploy/backup.py scripts/remote.py
+    bash -n scripts/local.sh
+    sh -n scripts/compose-smoke.sh
 
 fmt:
     cargo fmt

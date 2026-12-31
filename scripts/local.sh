@@ -18,10 +18,12 @@ if [[ ! $token =~ ^[A-Za-z0-9._-]+$ ]]; then
     echo 'Set HERALD_BOT_TOKEN in .env to a raw bot token.' >&2
     exit 1
 fi
+version=$(awk -F'"' '/^\[package\]/{in_package=1} in_package && /^version = /{print $2; exit}' Cargo.toml 2>/dev/null || true)
+user_agent="DiscordBot (https://github.com/KyleDerZweite/herald, ${version:-dev})"
 api() {
     printf 'Authorization: Bot %s\n' "$token" |
         curl -q --fail --silent --show-error --max-time 12 --header @- \
-        --user-agent 'DiscordBot (https://github.com/KyleDerZweite/herald, 0.1.0)' \
+        --user-agent "$user_agent" \
         "https://discord.com/api/v10/$1"
 }
 app=$(api oauth2/applications/@me | jq -er '.id | select(test("^[0-9]+$"))')

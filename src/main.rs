@@ -3,6 +3,7 @@ mod discord;
 mod health;
 mod onboarding;
 mod panel;
+mod tokens;
 mod voice;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -142,22 +143,22 @@ async fn main() -> Result<()> {
         [cmd] if cmd == "serve" => {
             open(&db)?;
             let mut tasks = JoinSet::new();
-            for entry in fs::read_dir(&dir)? {
-                let path = entry?.path();
-                if path.extension().is_none_or(|ext| ext != "token") {
-                    continue;
-                }
-                let Some(app) = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .and_then(|s| s.parse::<Id>().ok())
-                else {
-                    eprintln!("Ignoring invalid token filename");
-                    continue;
+            for entry in tokens::discover(&dir)? {
+                let app = match entry {
+                    tokens::TokenEntry::Tenant(app) => app,
+                    tokens::TokenEntry::Invalid { path, error } => {
+                        let reason = match error {
+                            tokens::NameError::NotNumeric => {
+                                "filename is not a numeric application ID"
+                            }
+                            tokens::NameError::NonCanonical => {
+                                "application ID is not canonical; rename to <application-id>.token"
+                            }
+                        };
+                        eprintln!("Ignoring token file {}: {reason}", path.display());
+                        continue;
+                    }
                 };
-                if path != dir.join(format!("{app}.token")) {
-                    continue;
-                }
                 let db = db.clone();
                 let dir = dir.clone();
                 tasks.spawn(async move {
