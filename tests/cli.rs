@@ -62,3 +62,34 @@ fn onboarding_cli_is_persistent_and_scoped() {
     assert!(run(&["1", "2", "channel", "off"])["channel"].is_null());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn noncanonical_token_filename_is_reported_and_not_served() {
+    let dir = std::env::current_dir()
+        .unwrap()
+        .join("target")
+        .join(format!("token-names-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    // "01" parses as app 1 but is not the canonical "1.token" filename.
+    fs::write(dir.join("01.token"), "invalid fixture").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_herald"))
+        .current_dir(&dir)
+        .env("HERALD_DB", "state.sqlite")
+        .env("HERALD_TOKENS", ".")
+        .arg("serve")
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("Ignoring token file"));
+    assert!(stderr.contains("01.token"));
+    assert!(stderr.contains("canonical"));
+    // The file contents are never read for a lexically invalid name.
+    assert!(!stderr.contains("invalid fixture"));
+    // No tenant task was spawned, so the empty-set guard fires instead.
+    assert!(!stderr.contains("Tenant 1 stopped"));
+
+    fs::remove_dir_all(dir).unwrap();
+}
