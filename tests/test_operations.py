@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from deploy.backup import snapshot
-from scripts.remote import main
+from scripts.remote import COMMANDS, USAGE, main
 
 
 class Operations(unittest.TestCase):
@@ -37,5 +37,25 @@ class Operations(unittest.TestCase):
         main(args)
         self.assertEqual(shlex.split(execute.call_args.args[-1]),
                          ["podman", "exec", "herald", "herald", *args])
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit) as rejected:
             main(["register", "1"])
+        self.assertIn("voice", str(rejected.exception))
+
+    def test_usage_lists_every_allowed_command(self):
+        for command in COMMANDS:
+            self.assertIn(command, USAGE)
+
+    @patch.dict("os.environ", {"HERALD_SSH": "example"})
+    @patch("os.execlp")
+    def test_remote_allows_voice(self, execute):
+        args = ["voice", "1", "2", "42"]
+        main(args)
+        self.assertEqual(shlex.split(execute.call_args.args[-1]),
+                         ["podman", "exec", "herald", "herald", *args])
+
+    @patch.dict("os.environ", {"HERALD_SSH": "example"})
+    @patch("os.execlp")
+    def test_remote_rejects_unknown_command_without_exec(self, execute):
+        with self.assertRaises(SystemExit):
+            main(["frobnicate"])
+        execute.assert_not_called()

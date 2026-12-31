@@ -4,10 +4,15 @@ import shlex
 import sys
 from pathlib import Path
 
+COMMANDS = ("health", "config", "welcome", "voice")
+USAGE = "usage: just remote " + " | ".join(
+    "health" if command == "health" else f"{command} ..." for command in COMMANDS
+)
+
 
 def main(args: list[str]) -> None:
-    if not args or args[0] not in ("health", "config", "welcome", "voice"):
-        raise SystemExit("usage: just remote health | config ... | welcome ...")
+    if not args or args[0] not in COMMANDS:
+        raise SystemExit(USAGE)
     target = os.environ.get("HERALD_SSH")
     if not target:
         path = Path(".herald/ssh-host")
